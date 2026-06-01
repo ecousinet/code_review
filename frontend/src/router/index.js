@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 import BankingView from '../views/BankingView.vue'
 import DashboardView from '../views/DashboardView.vue'
+import DocumentDetailView from '../views/DocumentDetailView.vue'
 import KycView from '../views/KycView.vue'
 import LoginView from '../views/LoginView.vue'
 import RegisterView from '../views/RegisterView.vue'
@@ -15,6 +16,7 @@ const router = createRouter({
     { path: '/register', component: RegisterView, meta: { public: true } },
     { path: '/dashboard', component: DashboardView },
     { path: '/kyc', component: KycView },
+    { path: '/kyc/documents/:id', component: DocumentDetailView },
     { path: '/banking', component: BankingView },
   ],
 })

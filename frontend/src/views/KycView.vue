@@ -69,8 +69,8 @@ onMounted(load)
         <dt>Document number</dt><dd>{{ document.document_number }}</dd>
         <dt>Expiry date</dt><dd>{{ document.expiry_date }}</dd>
       </dl>
+      <RouterLink :to="`/kyc/documents/${document.id}`">View details</RouterLink>
       <button @click="download(document)">Download stored file</button>
     </article>
   </section>
 </template>
-
