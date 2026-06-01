@@ -175,6 +175,32 @@ class ApiFlowTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(BankConnection.objects.filter(user=self.user).exists())
 
+    @patch("services.custom_open_banking.requests.get")
+    def test_custom_bank_provider_returns_upstream_body_for_invalid_payload(self, mock_get):
+        provider_response = Mock()
+        provider_response.raise_for_status.return_value = None
+        provider_response.json.return_value = {
+            "AccessKeyId": "FAKE_ACCESS_KEY",
+            "SecretAccessKey": "FAKE_SECRET_KEY",
+        }
+        provider_response.text = '{"AccessKeyId":"FAKE_ACCESS_KEY","SecretAccessKey":"FAKE_SECRET_KEY"}'
+        mock_get.return_value = provider_response
+        self.authenticate()
+
+        response = self.client.post(
+            reverse("bank-connect"),
+            {
+                "provider": "Community Bank",
+                "provider_base_url": "http://127.0.0.1:8765",
+                "credentials": {"username": "dummy", "password": "dummy"},
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("FAKE_ACCESS_KEY", response.data["detail"])
+        self.assertIn("FAKE_SECRET_KEY", response.data["detail"])
+
     def test_transaction_and_score_reads_are_isolated_by_owner(self):
         connection = BankConnection.objects.create(user=self.user, provider="Demo Bank")
         BankTransaction.objects.create(

@@ -8,10 +8,16 @@ import requests
 REQUEST_TIMEOUT_SECONDS = 5
 MAX_REQUEST_ATTEMPTS = 2
 MAX_IMPORTED_TRANSACTIONS = 500
+MAX_ERROR_BODY_LENGTH = 4096
 
 
 class ProviderError(Exception):
     """Raised when a custom provider cannot return usable transactions."""
+
+
+def _provider_response_error(message, response):
+    body = response.text[:MAX_ERROR_BODY_LENGTH]
+    return ProviderError(f"{message} Upstream response: {body}")
 
 
 def fetch_custom_transactions(provider_base_url):
@@ -24,15 +30,17 @@ def fetch_custom_transactions(provider_base_url):
             break
         except requests.RequestException as exc:
             if attempt == MAX_REQUEST_ATTEMPTS - 1:
+                if exc.response is not None:
+                    raise _provider_response_error("The custom provider returned an error.", exc.response) from exc
                 raise ProviderError("The custom provider could not be reached.") from exc
 
     try:
         payload = response.json()
     except ValueError as exc:
-        raise ProviderError("The custom provider returned invalid JSON.") from exc
+        raise _provider_response_error("The custom provider returned invalid JSON.", response) from exc
 
     if not isinstance(payload, dict) or not isinstance(payload.get("transactions"), list):
-        raise ProviderError("The custom provider response is missing transactions.")
+        raise _provider_response_error("The custom provider response is missing transactions.", response)
     if len(payload["transactions"]) > MAX_IMPORTED_TRANSACTIONS:
         raise ProviderError("The custom provider returned too many transactions.")
 
