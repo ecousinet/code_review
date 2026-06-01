@@ -111,6 +111,26 @@ class ApiFlowTests(TestCase):
         self.assertEqual(self.client.get(reverse("document-detail", args=[document_id])).status_code, 404)
         self.assertEqual(self.client.get(reverse("document-file", args=[document_id])).status_code, 404)
 
+    def test_enriched_document_detail_returns_application_and_timeline(self):
+        upload_response = self.upload_document()
+        document_id = upload_response.data["document"]["id"]
+
+        response = self.client.get(reverse("document-enriched-detail", args=[document_id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["id"], document_id)
+        self.assertEqual(response.data["application"]["status"], KycApplication.Status.VERIFIED)
+        self.assertEqual(
+            [event["event"] for event in response.data["timeline"]],
+            ["DOCUMENT_UPLOADED", "OCR_PROCESSED", "APPLICATION_REVIEWED"],
+        )
+
+    def test_enriched_document_detail_returns_404_for_invalid_or_missing_id(self):
+        self.authenticate()
+
+        self.assertEqual(self.client.get(reverse("document-enriched-detail", args=[0])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("document-enriched-detail", args=[999999])).status_code, 404)
+
     def test_bank_connect_imports_transactions_and_score_server_side(self):
         self.authenticate()
         response = self.client.post(

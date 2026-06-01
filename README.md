@@ -71,9 +71,9 @@ All endpoints require `Authorization: Bearer <access-token>` except registration
 | `GET` | `/api/me` | Current user and KYC state |
 | `POST`, `GET` | `/api/kyc/documents` | Upload or list owned documents |
 | `GET` | `/api/kyc/documents/{id}` | Retrieve owned document metadata |
+| `GET` | `/api/kyc/documents/{id}/detail` | Retrieve enriched document details |
 | `GET` | `/api/kyc/documents/{id}/file` | Download an owned document |
 | `GET` | `/api/kyc/application` | Current KYC decision |
 | `POST` | `/api/banking/connect` | Import mock transactions and score |
 | `GET` | `/api/banking/transactions` | List owned imported transactions |
 | `GET` | `/api/banking/score` | Retrieve latest owned score |
-
