@@ -6,6 +6,7 @@ from .views import (
     DocumentDetailView,
     DocumentFileView,
     DocumentListCreateView,
+    DocumentSearchView,
     KycApplicationView,
     MeView,
     ScoringResultView,
@@ -15,6 +16,7 @@ from .views import (
 urlpatterns = [
     path("me", MeView.as_view(), name="me"),
     path("kyc/documents", DocumentListCreateView.as_view(), name="document-list"),
+    path("kyc/documents/search", DocumentSearchView.as_view(), name="document-search"),
     path("kyc/documents/<int:pk>", DocumentDetailView.as_view(), name="document-detail"),
     path("kyc/documents/<int:pk>/file", DocumentFileView.as_view(), name="document-file"),
     path("kyc/application", KycApplicationView.as_view(), name="kyc-application"),
@@ -22,4 +24,3 @@ urlpatterns = [
     path("banking/transactions", BankTransactionListView.as_view(), name="bank-transactions"),
     path("banking/score", ScoringResultView.as_view(), name="bank-score"),
 ]
-

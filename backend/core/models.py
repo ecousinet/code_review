@@ -73,7 +73,7 @@ class IdentityDocument(models.Model):
     file = models.FileField(upload_to=identity_document_upload_path)
     full_name = models.CharField(max_length=255, blank=True)
     date_of_birth = models.DateField(null=True, blank=True)
-    document_number = models.CharField(max_length=100, blank=True)
+    document_number = models.CharField(max_length=100, blank=True, db_index=True)
     expiry_date = models.DateField(null=True, blank=True)
     ocr_status = models.CharField(max_length=16, choices=OcrStatus.choices, default=OcrStatus.PENDING)
     uploaded_at = models.DateTimeField(auto_now_add=True)
@@ -105,4 +105,3 @@ class ScoringResult(models.Model):
     score = models.IntegerField(validators=[MinValueValidator(0), MaxValueValidator(100)])
     score_band = models.CharField(max_length=16, choices=Band.choices)
     computed_at = models.DateTimeField(auto_now_add=True)
-

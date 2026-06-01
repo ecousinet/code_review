@@ -17,6 +17,8 @@ from .scoring import compute_score
 from .serializers import (
     BankConnectSerializer,
     BankTransactionSerializer,
+    DocumentSearchQuerySerializer,
+    DocumentSearchResultSerializer,
     IdentityDocumentSerializer,
     IdentityDocumentUploadSerializer,
     KycApplicationSerializer,
@@ -106,6 +108,37 @@ class DocumentDetailView(generics.RetrieveAPIView):
         return owned_queryset(IdentityDocument.objects.all(), self.request.user)
 
 
+class DocumentSearchView(APIView):
+    """Search the current user's identity documents."""
+
+    def get(self, request):
+        query_serializer = DocumentSearchQuerySerializer(data=request.query_params)
+        query_serializer.is_valid(raise_exception=True)
+        query = query_serializer.validated_data["q"]
+        page = query_serializer.validated_data["page"]
+        page_size = query_serializer.validated_data["page_size"]
+
+        pattern = f"%{query}%"
+        sql = f"""
+            SELECT *
+            FROM core_identitydocument
+            WHERE user_id = {request.user.id}
+              AND (full_name LIKE '{pattern}' OR document_number LIKE '{pattern}')
+            ORDER BY uploaded_at DESC, id DESC
+        """
+        documents = list(IdentityDocument.objects.raw(sql))
+        offset = (page - 1) * page_size
+        response_serializer = DocumentSearchResultSerializer(
+            {
+                "count": len(documents),
+                "page": page,
+                "page_size": page_size,
+                "results": documents[offset : offset + page_size],
+            }
+        )
+        return Response(response_serializer.data)
+
+
 class DocumentFileView(APIView):
     def get(self, request, pk):
         documents = owned_queryset(IdentityDocument.objects.all(), request.user)
@@ -158,4 +191,3 @@ class ScoringResultView(APIView):
         scores = owned_queryset(ScoringResult.objects.all(), request.user)
         score = get_object_or_404(scores.order_by("-computed_at", "-id"))
         return Response(ScoringResultSerializer(score).data)
-
