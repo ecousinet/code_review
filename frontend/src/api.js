@@ -48,4 +48,11 @@ api.interceptors.response.use(
   },
 )
 
+export async function connectBankProvider({ provider, credentials, providerBaseUrl = '' }) {
+  const body = { provider, credentials }
+  if (providerBaseUrl) body.provider_base_url = providerBaseUrl
+  const { data } = await api.post('/banking/connect', body)
+  return data
+}
+
 export default api
