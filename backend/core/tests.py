@@ -111,6 +111,45 @@ class ApiFlowTests(TestCase):
         self.assertEqual(self.client.get(reverse("document-detail", args=[document_id])).status_code, 404)
         self.assertEqual(self.client.get(reverse("document-file", args=[document_id])).status_code, 404)
 
+    def test_document_search_filters_owned_documents_and_paginates(self):
+        IdentityDocument.objects.create(
+            user=self.user,
+            doc_type=IdentityDocument.DocumentType.PASSPORT,
+            file="identity_documents/first.pdf",
+            full_name="Alex Search",
+            document_number="PAS-SEARCH-01",
+            ocr_status=IdentityDocument.OcrStatus.DONE,
+        )
+        IdentityDocument.objects.create(
+            user=self.user,
+            doc_type=IdentityDocument.DocumentType.ID_CARD,
+            file="identity_documents/second.pdf",
+            full_name="Alex Search",
+            document_number="IDC-SEARCH-02",
+            ocr_status=IdentityDocument.OcrStatus.DONE,
+        )
+        IdentityDocument.objects.create(
+            user=self.other,
+            doc_type=IdentityDocument.DocumentType.PASSPORT,
+            file="identity_documents/other.pdf",
+            full_name="Alex Search",
+            document_number="PAS-OTHER-03",
+            ocr_status=IdentityDocument.OcrStatus.DONE,
+        )
+        self.authenticate()
+
+        response = self.client.get(
+            reverse("document-search"),
+            {"q": "Search", "page": 1, "page_size": 1},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 2)
+        self.assertEqual(response.data["page"], 1)
+        self.assertEqual(response.data["page_size"], 1)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertNotEqual(response.data["results"][0]["document_number"], "PAS-OTHER-03")
+
     def test_bank_connect_imports_transactions_and_score_server_side(self):
         self.authenticate()
         response = self.client.post(
