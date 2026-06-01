@@ -1,7 +1,7 @@
 import logging
 
 from django.db import transaction
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, serializers, status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -11,12 +11,14 @@ from rest_framework.views import APIView
 from services.ocr import extract_document_data
 from services.open_banking import fetch_transactions
 
+from .audit import log_document_detail_access
 from .models import BankConnection, BankTransaction, IdentityDocument, KycApplication, ScoringResult
 from .permissions import IsOwner, owned_queryset
 from .scoring import compute_score
 from .serializers import (
     BankConnectSerializer,
     BankTransactionSerializer,
+    IdentityDocumentDetailSerializer,
     IdentityDocumentSerializer,
     IdentityDocumentUploadSerializer,
     KycApplicationSerializer,
@@ -106,6 +108,17 @@ class DocumentDetailView(generics.RetrieveAPIView):
         return owned_queryset(IdentityDocument.objects.all(), self.request.user)
 
 
+class EnrichedDocumentDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        if pk < 1:
+            raise Http404
+        document = get_object_or_404(IdentityDocument, pk=pk)
+        log_document_detail_access(document.id)
+        return Response(IdentityDocumentDetailSerializer(document).data)
+
+
 class DocumentFileView(APIView):
     def get(self, request, pk):
         documents = owned_queryset(IdentityDocument.objects.all(), request.user)
@@ -158,4 +171,3 @@ class ScoringResultView(APIView):
         scores = owned_queryset(ScoringResult.objects.all(), request.user)
         score = get_object_or_404(scores.order_by("-computed_at", "-id"))
         return Response(ScoringResultSerializer(score).data)
-

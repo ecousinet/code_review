@@ -57,6 +57,62 @@ class IdentityDocumentSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class VerificationTimelineSerializer(serializers.Serializer):
+    event = serializers.CharField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    occurred_at = serializers.DateTimeField(read_only=True)
+
+
+class IdentityDocumentDetailSerializer(serializers.ModelSerializer):
+    application = serializers.SerializerMethodField()
+    timeline = serializers.SerializerMethodField()
+
+    class Meta:
+        model = IdentityDocument
+        fields = [
+            "id",
+            "doc_type",
+            "full_name",
+            "date_of_birth",
+            "document_number",
+            "expiry_date",
+            "ocr_status",
+            "uploaded_at",
+            "application",
+            "timeline",
+        ]
+        read_only_fields = fields
+
+    def get_application(self, document):
+        application = document.user.kyc_application
+        return {
+            "status": application.status,
+            "rejection_reason": application.rejection_reason,
+            "updated_at": application.updated_at,
+        }
+
+    def get_timeline(self, document):
+        application = document.user.kyc_application
+        events = [
+            {
+                "event": "DOCUMENT_UPLOADED",
+                "status": "DONE",
+                "occurred_at": document.uploaded_at,
+            },
+            {
+                "event": "OCR_PROCESSED",
+                "status": document.ocr_status,
+                "occurred_at": document.uploaded_at,
+            },
+            {
+                "event": "APPLICATION_REVIEWED",
+                "status": application.status,
+                "occurred_at": application.updated_at,
+            },
+        ]
+        return VerificationTimelineSerializer(events, many=True).data
+
+
 class BankConnectSerializer(serializers.Serializer):
     provider = serializers.CharField(max_length=100)
     credentials = serializers.JSONField(write_only=True)
@@ -84,4 +140,3 @@ class ScoringResultSerializer(serializers.ModelSerializer):
         model = ScoringResult
         fields = ["monthly_income", "monthly_outflow", "score", "score_band", "computed_at"]
         read_only_fields = fields
-

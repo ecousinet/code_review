@@ -48,4 +48,9 @@ api.interceptors.response.use(
   },
 )
 
+export async function fetchDocumentDetail(documentId) {
+  const { data } = await api.get(`/kyc/documents/${documentId}/detail`)
+  return data
+}
+
 export default api
