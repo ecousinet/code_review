@@ -57,6 +57,19 @@ class IdentityDocumentSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class DocumentSearchQuerySerializer(serializers.Serializer):
+    q = serializers.CharField(max_length=100)
+    page = serializers.IntegerField(default=1, min_value=1)
+    page_size = serializers.IntegerField(default=10, min_value=1, max_value=50)
+
+
+class DocumentSearchResultSerializer(serializers.Serializer):
+    count = serializers.IntegerField(read_only=True)
+    page = serializers.IntegerField(read_only=True)
+    page_size = serializers.IntegerField(read_only=True)
+    results = IdentityDocumentSerializer(many=True, read_only=True)
+
+
 class BankConnectSerializer(serializers.Serializer):
     provider = serializers.CharField(max_length=100)
     credentials = serializers.JSONField(write_only=True)
@@ -84,4 +97,3 @@ class ScoringResultSerializer(serializers.ModelSerializer):
         model = ScoringResult
         fields = ["monthly_income", "monthly_outflow", "score", "score_band", "computed_at"]
         read_only_fields = fields
-
