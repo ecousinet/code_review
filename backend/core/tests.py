@@ -2,6 +2,7 @@ import shutil
 import tempfile
 from datetime import date
 from decimal import Decimal
+from unittest.mock import Mock, patch
 
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -126,6 +127,53 @@ class ApiFlowTests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["score_band"], ScoringResult.Band.HIGH)
         self.assertEqual(BankTransaction.objects.filter(connection__user=self.user).count(), 15)
+
+    @patch("services.custom_open_banking.requests.get")
+    def test_custom_bank_provider_imports_transactions_and_score(self, mock_get):
+        provider_response = Mock()
+        provider_response.raise_for_status.return_value = None
+        provider_response.json.return_value = {
+            "transactions": [
+                {"date": "2026-01-02", "amount": "3200.00", "description": "Salary", "category": "income"},
+                {"date": "2026-01-03", "amount": "-1100.00", "description": "Rent", "category": "housing"},
+                {"date": "2026-01-04", "amount": "-350.00", "description": "Groceries", "category": "groceries"},
+            ]
+        }
+        mock_get.return_value = provider_response
+        self.authenticate()
+
+        response = self.client.post(
+            reverse("bank-connect"),
+            {
+                "provider": "Community Bank",
+                "provider_base_url": "http://127.0.0.1:8765",
+                "credentials": {"username": "dummy", "password": "dummy"},
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["score_band"], ScoringResult.Band.HIGH)
+        self.assertEqual(BankTransaction.objects.filter(connection__user=self.user).count(), 3)
+        connection = BankConnection.objects.get(user=self.user)
+        self.assertEqual(connection.provider_base_url, "http://127.0.0.1:8765")
+        mock_get.assert_called_once_with("http://127.0.0.1:8765/transactions", timeout=5)
+
+    def test_custom_bank_provider_rejects_non_http_url(self):
+        self.authenticate()
+
+        response = self.client.post(
+            reverse("bank-connect"),
+            {
+                "provider": "Community Bank",
+                "provider_base_url": "ftp://bank.example",
+                "credentials": {"username": "dummy", "password": "dummy"},
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(BankConnection.objects.filter(user=self.user).exists())
 
     def test_transaction_and_score_reads_are_isolated_by_owner(self):
         connection = BankConnection.objects.create(user=self.user, provider="Demo Bank")
