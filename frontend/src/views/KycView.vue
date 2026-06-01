@@ -1,13 +1,20 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 
-import api from '../api'
+import api, { searchDocuments } from '../api'
+import DocumentSearchBar from '../components/DocumentSearchBar.vue'
 
 const docType = ref('PASSPORT')
 const file = ref(null)
 const documents = ref([])
 const application = ref(null)
 const error = ref('')
+const searchResults = ref([])
+const searchCount = ref(0)
+const searchPage = ref(1)
+const searchPageSize = 5
+const searchTerm = ref('')
+const searchLoading = ref(false)
 
 async function load() {
   documents.value = (await api.get('/kyc/documents')).data
@@ -37,6 +44,26 @@ async function download(document) {
   URL.revokeObjectURL(href)
 }
 
+async function runSearch(term, page = 1) {
+  searchLoading.value = true
+  try {
+    const response = await searchDocuments({ query: term, page, pageSize: searchPageSize })
+    searchTerm.value = term
+    searchPage.value = response.page
+    searchCount.value = response.count
+    searchResults.value = response.results
+  } finally {
+    searchLoading.value = false
+  }
+}
+
+function clearSearch() {
+  searchTerm.value = ''
+  searchPage.value = 1
+  searchCount.value = 0
+  searchResults.value = []
+}
+
 onMounted(load)
 </script>
 
@@ -60,6 +87,34 @@ onMounted(load)
         <button>Upload and verify</button>
       </form>
     </article>
+    <DocumentSearchBar
+      :count="searchCount"
+      :loading="searchLoading"
+      @search="runSearch"
+      @reset="clearSearch"
+    />
+    <article v-if="searchTerm" class="card">
+      <h2>Search results</h2>
+      <p v-if="!searchResults.length">No matching documents.</p>
+      <ul v-else>
+        <li v-for="document in searchResults" :key="document.id">
+          {{ document.doc_type }}: {{ document.full_name }} ({{ document.document_number }})
+          <button @click="download(document)">Download</button>
+        </li>
+      </ul>
+      <div class="actions">
+        <button :disabled="searchPage === 1 || searchLoading" @click="runSearch(searchTerm, searchPage - 1)">
+          Previous
+        </button>
+        <span>Page {{ searchPage }}</span>
+        <button
+          :disabled="searchPage * searchPageSize >= searchCount || searchLoading"
+          @click="runSearch(searchTerm, searchPage + 1)"
+        >
+          Next
+        </button>
+      </div>
+    </article>
     <article v-for="document in documents" :key="document.id" class="card">
       <h2>{{ document.doc_type }}</h2>
       <dl>
@@ -73,4 +128,3 @@ onMounted(load)
     </article>
   </section>
 </template>
-

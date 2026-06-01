@@ -48,4 +48,11 @@ api.interceptors.response.use(
   },
 )
 
+export async function searchDocuments({ query, page = 1, pageSize = 5 }) {
+  const { data } = await api.get('/kyc/documents/search', {
+    params: { q: query, page, page_size: pageSize },
+  })
+  return data
+}
+
 export default api
