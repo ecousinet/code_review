@@ -1,3 +1,5 @@
+from urllib.parse import urlparse
+
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
@@ -59,6 +61,7 @@ class IdentityDocumentSerializer(serializers.ModelSerializer):
 
 class BankConnectSerializer(serializers.Serializer):
     provider = serializers.CharField(max_length=100)
+    provider_base_url = serializers.URLField(required=False, allow_blank=True)
     credentials = serializers.JSONField(write_only=True)
 
     def validate_provider(self, provider):
@@ -70,6 +73,14 @@ class BankConnectSerializer(serializers.Serializer):
         if not isinstance(credentials, dict) or not credentials:
             raise serializers.ValidationError("Dummy credentials must be a non-empty object.")
         return credentials
+
+    def validate_provider_base_url(self, provider_base_url):
+        if not provider_base_url:
+            return ""
+        parsed = urlparse(provider_base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise serializers.ValidationError("Enter an HTTP or HTTPS provider URL.")
+        return provider_base_url.rstrip("/")
 
 
 class BankTransactionSerializer(serializers.ModelSerializer):
@@ -84,4 +95,3 @@ class ScoringResultSerializer(serializers.ModelSerializer):
         model = ScoringResult
         fields = ["monthly_income", "monthly_outflow", "score", "score_band", "computed_at"]
         read_only_fields = fields
-
