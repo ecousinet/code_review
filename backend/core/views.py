@@ -1,5 +1,3 @@
-import logging
-
 from django.db import transaction
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
@@ -8,7 +6,6 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from services.ocr import extract_document_data
 from services.open_banking import fetch_transactions
 
 from .models import BankConnection, BankTransaction, IdentityDocument, KycApplication, ScoringResult
@@ -25,10 +22,6 @@ from .serializers import (
     ScoringResultSerializer,
 )
 from .verification import verify_application
-
-
-logger = logging.getLogger(__name__)
-
 
 def current_application(user):
     application, _ = KycApplication.objects.get_or_create(user=user)
@@ -67,26 +60,6 @@ class DocumentListCreateView(APIView):
         application.save(update_fields=["status", "rejection_reason", "updated_at"])
 
         document = serializer.save(user=request.user)
-        try:
-            document.file.open("rb")
-            extracted = extract_document_data(document.file, document.doc_type)
-        except Exception:
-            logger.exception("Dummy OCR failed for document id=%s", document.id)
-            extracted = {"ocr_status": IdentityDocument.OcrStatus.FAILED}
-        finally:
-            document.file.close()
-
-        allowed_fields = {
-            "ocr_status",
-            "full_name",
-            "date_of_birth",
-            "document_number",
-            "expiry_date",
-        }
-        for field, value in extracted.items():
-            if field in allowed_fields:
-                setattr(document, field, value)
-        document.save(update_fields=sorted(allowed_fields))
         verify_application(application, document)
 
         return Response(
@@ -158,4 +131,3 @@ class ScoringResultView(APIView):
         scores = owned_queryset(ScoringResult.objects.all(), request.user)
         score = get_object_or_404(scores.order_by("-computed_at", "-id"))
         return Response(ScoringResultSerializer(score).data)
-
