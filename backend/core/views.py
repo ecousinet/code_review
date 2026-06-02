@@ -54,7 +54,10 @@ class DocumentListCreateView(APIView):
     parser_classes = [MultiPartParser, FormParser]
 
     def get(self, request):
-        documents = owned_queryset(IdentityDocument.objects.all(), request.user).order_by("-uploaded_at")
+        documents = owned_queryset(
+            IdentityDocument.objects.select_related("user__kyc_application"),
+            request.user,
+        ).order_by("-uploaded_at")
         return Response(IdentityDocumentSerializer(documents, many=True).data)
 
     @transaction.atomic
@@ -103,7 +106,10 @@ class DocumentDetailView(generics.RetrieveAPIView):
     permission_classes = [permissions.IsAuthenticated, IsOwner]
 
     def get_queryset(self):
-        return owned_queryset(IdentityDocument.objects.all(), self.request.user)
+        return owned_queryset(
+            IdentityDocument.objects.select_related("user__kyc_application"),
+            self.request.user,
+        )
 
 
 class DocumentFileView(APIView):
@@ -158,4 +164,3 @@ class ScoringResultView(APIView):
         scores = owned_queryset(ScoringResult.objects.all(), request.user)
         score = get_object_or_404(scores.order_by("-computed_at", "-id"))
         return Response(ScoringResultSerializer(score).data)
-
