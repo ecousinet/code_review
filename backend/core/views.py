@@ -21,6 +21,7 @@ from .serializers import (
     IdentityDocumentUploadSerializer,
     KycApplicationSerializer,
     MeSerializer,
+    ProfileUpdateSerializer,
     RegisterSerializer,
     ScoringResultSerializer,
 )
@@ -47,6 +48,24 @@ class RegisterView(generics.CreateAPIView):
 class MeView(APIView):
     def get(self, request):
         current_application(request.user)
+        return Response(MeSerializer(request.user).data)
+
+
+class ProfileUpdateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        current_application(request.user)
+        return Response(MeSerializer(request.user).data)
+
+    def patch(self, request):
+        serializer = ProfileUpdateSerializer(
+            request.user,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
         return Response(MeSerializer(request.user).data)
 
 
@@ -158,4 +177,3 @@ class ScoringResultView(APIView):
         scores = owned_queryset(ScoringResult.objects.all(), request.user)
         score = get_object_or_404(scores.order_by("-computed_at", "-id"))
         return Response(ScoringResultSerializer(score).data)
-
