@@ -1,7 +1,9 @@
 import logging
+from pathlib import Path
+from uuid import uuid4
 
 from django.db import transaction
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, serializers, status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -15,9 +17,11 @@ from .models import BankConnection, BankTransaction, IdentityDocument, KycApplic
 from .permissions import IsOwner, owned_queryset
 from .scoring import compute_score
 from .serializers import (
+    AvatarUploadSerializer,
     BankConnectSerializer,
     BankTransactionSerializer,
     IdentityDocumentSerializer,
+    IdentityDocumentReplacementSerializer,
     IdentityDocumentUploadSerializer,
     KycApplicationSerializer,
     MeSerializer,
@@ -35,6 +39,30 @@ def current_application(user):
     return application
 
 
+def process_document_ocr(application, document):
+    try:
+        document.file.open("rb")
+        extracted = extract_document_data(document.file, document.doc_type)
+    except Exception:
+        logger.exception("Dummy OCR failed for document id=%s", document.id)
+        extracted = {"ocr_status": IdentityDocument.OcrStatus.FAILED}
+    finally:
+        document.file.close()
+
+    allowed_fields = {
+        "ocr_status",
+        "full_name",
+        "date_of_birth",
+        "document_number",
+        "expiry_date",
+    }
+    for field, value in extracted.items():
+        if field in allowed_fields:
+            setattr(document, field, value)
+    document.save(update_fields=sorted(allowed_fields))
+    verify_application(application, document)
+
+
 class RegisterView(generics.CreateAPIView):
     permission_classes = [permissions.AllowAny]
     serializer_class = RegisterSerializer
@@ -48,6 +76,39 @@ class MeView(APIView):
     def get(self, request):
         current_application(request.user)
         return Response(MeSerializer(request.user).data)
+
+
+class AvatarUploadView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        serializer = AvatarUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        upload = serializer.validated_data["file"]
+        suffix = Path(upload.name).suffix.lower()
+        upload.name = f"{uuid4().hex}{suffix}"
+
+        user = request.user
+        if user.avatar:
+            user.avatar.delete(save=False)
+        user.avatar = upload
+        user.avatar_content_type = upload.content_type
+        user.save(update_fields=["avatar", "avatar_content_type"])
+        return Response(MeSerializer(user).data)
+
+
+class AvatarFileView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if not request.user.avatar:
+            raise Http404
+        request.user.avatar.open("rb")
+        return FileResponse(
+            request.user.avatar,
+            content_type=request.user.avatar_content_type,
+        )
 
 
 class DocumentListCreateView(APIView):
@@ -67,27 +128,7 @@ class DocumentListCreateView(APIView):
         application.save(update_fields=["status", "rejection_reason", "updated_at"])
 
         document = serializer.save(user=request.user)
-        try:
-            document.file.open("rb")
-            extracted = extract_document_data(document.file, document.doc_type)
-        except Exception:
-            logger.exception("Dummy OCR failed for document id=%s", document.id)
-            extracted = {"ocr_status": IdentityDocument.OcrStatus.FAILED}
-        finally:
-            document.file.close()
-
-        allowed_fields = {
-            "ocr_status",
-            "full_name",
-            "date_of_birth",
-            "document_number",
-            "expiry_date",
-        }
-        for field, value in extracted.items():
-            if field in allowed_fields:
-                setattr(document, field, value)
-        document.save(update_fields=sorted(allowed_fields))
-        verify_application(application, document)
+        process_document_ocr(application, document)
 
         return Response(
             {
@@ -104,6 +145,42 @@ class DocumentDetailView(generics.RetrieveAPIView):
 
     def get_queryset(self):
         return owned_queryset(IdentityDocument.objects.all(), self.request.user)
+
+
+class DocumentReplaceView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        documents = owned_queryset(IdentityDocument.objects.all(), request.user)
+        document = get_object_or_404(documents, pk=pk)
+        application = current_application(request.user)
+        if application.status != KycApplication.Status.REJECTED:
+            raise serializers.ValidationError(
+                {"detail": "Only rejected documents can be replaced."}
+            )
+
+        serializer = IdentityDocumentReplacementSerializer(
+            document,
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+        previous_storage = document.file.storage
+        previous_name = document.file.name
+        document = serializer.save(ocr_status=IdentityDocument.OcrStatus.PENDING)
+        previous_storage.delete(previous_name)
+
+        application.status = KycApplication.Status.DOCUMENT_UPLOADED
+        application.rejection_reason = ""
+        application.save(update_fields=["status", "rejection_reason", "updated_at"])
+        process_document_ocr(application, document)
+        return Response(
+            {
+                "document": IdentityDocumentSerializer(document).data,
+                "application": KycApplicationSerializer(application).data,
+            }
+        )
 
 
 class DocumentFileView(APIView):
@@ -158,4 +235,3 @@ class ScoringResultView(APIView):
         scores = owned_queryset(ScoringResult.objects.all(), request.user)
         score = get_object_or_404(scores.order_by("-computed_at", "-id"))
         return Response(ScoringResultSerializer(score).data)
-

@@ -1,13 +1,15 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 
-import api from '../api'
+import api, { replaceDocument } from '../api'
 
 const docType = ref('PASSPORT')
 const file = ref(null)
 const documents = ref([])
 const application = ref(null)
 const error = ref('')
+const replacementFiles = ref({})
+const replacementError = ref('')
 
 async function load() {
   documents.value = (await api.get('/kyc/documents')).data
@@ -35,6 +37,16 @@ async function download(document) {
   anchor.download = `identity-document-${document.id}`
   anchor.click()
   URL.revokeObjectURL(href)
+}
+
+async function replace(document) {
+  replacementError.value = ''
+  try {
+    await replaceDocument(document.id, replacementFiles.value[document.id])
+    await load()
+  } catch (requestError) {
+    replacementError.value = requestError.response?.data?.file?.join(' ') || 'Replacement failed.'
+  }
 }
 
 onMounted(load)
@@ -70,7 +82,19 @@ onMounted(load)
         <dt>Expiry date</dt><dd>{{ document.expiry_date }}</dd>
       </dl>
       <button @click="download(document)">Download stored file</button>
+      <form v-if="application?.status === 'REJECTED'" @submit.prevent="replace(document)">
+        <label>
+          Replacement file
+          <input
+            type="file"
+            accept=".jpg,.jpeg,.png,.pdf"
+            required
+            @change="replacementFiles[document.id] = $event.target.files[0]"
+          />
+        </label>
+        <p v-if="replacementError" class="error">{{ replacementError }}</p>
+        <button>Replace document</button>
+      </form>
     </article>
   </section>
 </template>
-

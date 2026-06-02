@@ -111,6 +111,82 @@ class ApiFlowTests(TestCase):
         self.assertEqual(self.client.get(reverse("document-detail", args=[document_id])).status_code, 404)
         self.assertEqual(self.client.get(reverse("document-file", args=[document_id])).status_code, 404)
 
+    def test_avatar_upload_uses_random_name_and_serves_image(self):
+        self.authenticate()
+        content = b"\x89PNG\r\n\x1a\navatar"
+
+        response = self.client.post(
+            reverse("avatar-upload"),
+            {"file": SimpleUploadedFile("profile.png", content, content_type="image/png")},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["has_avatar"])
+        self.user.refresh_from_db()
+        self.assertNotIn("profile", self.user.avatar.name)
+
+        response = self.client.get(reverse("avatar-file"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/png")
+        self.assertEqual(b"".join(response.streaming_content), content)
+
+    def test_rejected_document_can_be_replaced_with_validated_file(self):
+        self.authenticate()
+        document = IdentityDocument.objects.create(
+            user=self.user,
+            doc_type=IdentityDocument.DocumentType.PASSPORT,
+            file=SimpleUploadedFile("expired.pdf", b"%PDF old", content_type="application/pdf"),
+            ocr_status=IdentityDocument.OcrStatus.FAILED,
+        )
+        previous_name = document.file.name
+        application = self.user.kyc_application
+        application.status = KycApplication.Status.REJECTED
+        application.rejection_reason = "Document has expired."
+        application.save()
+
+        response = self.client.post(
+            reverse("document-replace", args=[document.id]),
+            {"file": SimpleUploadedFile("replacement.pdf", b"%PDF new", content_type="application/pdf")},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["application"]["status"], KycApplication.Status.VERIFIED)
+        document.refresh_from_db()
+        self.assertNotEqual(document.file.name, previous_name)
+        self.assertFalse(document.file.storage.exists(previous_name))
+
+    def test_document_replacement_keeps_hardened_file_validation_and_owner_scope(self):
+        foreign_document = IdentityDocument.objects.create(
+            user=self.other,
+            doc_type=IdentityDocument.DocumentType.PASSPORT,
+            file=SimpleUploadedFile("foreign.pdf", b"%PDF old", content_type="application/pdf"),
+        )
+        application = self.user.kyc_application
+        application.status = KycApplication.Status.REJECTED
+        application.save()
+        self.authenticate()
+
+        response = self.client.post(
+            reverse("document-replace", args=[foreign_document.id]),
+            {"file": SimpleUploadedFile("replacement.pdf", b"%PDF new", content_type="application/pdf")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 404)
+
+        owned_document = IdentityDocument.objects.create(
+            user=self.user,
+            doc_type=IdentityDocument.DocumentType.PASSPORT,
+            file=SimpleUploadedFile("owned.pdf", b"%PDF old", content_type="application/pdf"),
+        )
+        response = self.client.post(
+            reverse("document-replace", args=[owned_document.id]),
+            {"file": SimpleUploadedFile("avatar.svg", b"<svg></svg>", content_type="image/svg+xml")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 400)
+
     def test_bank_connect_imports_transactions_and_score_server_side(self):
         self.authenticate()
         response = self.client.post(

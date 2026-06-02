@@ -1,6 +1,6 @@
 # Dummy KYC Training Application
 
-Small offline KYC web application used as a clean base repository for secure code-review training. It provides JWT authentication, protected identity-document upload and retrieval, deterministic mock OCR, deterministic mock open banking, and server-side scoring.
+Small offline KYC web application used as a clean base repository for secure code-review training. It provides JWT authentication, profile avatars, protected identity-document upload, replacement and retrieval, deterministic mock OCR, deterministic mock open banking, and server-side scoring.
 
 ## Architecture
 
@@ -76,4 +76,3 @@ All endpoints require `Authorization: Bearer <access-token>` except registration
 | `POST` | `/api/banking/connect` | Import mock transactions and score |
 | `GET` | `/api/banking/transactions` | List owned imported transactions |
 | `GET` | `/api/banking/score` | Retrieve latest owned score |
-
