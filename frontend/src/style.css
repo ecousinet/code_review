@@ -13,8 +13,8 @@ input, select, button { padding: 0.55rem; font: inherit; }
 button { cursor: pointer; }
 .link-button { border: 0; padding: 0; background: transparent; }
 .error { color: #b91c1c; }
+.avatar { display: block; width: 120px; height: 120px; margin-bottom: 1rem; border-radius: 50%; object-fit: cover; }
 dl { display: grid; grid-template-columns: 150px 1fr; }
 dt { font-weight: bold; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 0.45rem; border-bottom: 1px solid #e5e7eb; text-align: left; }
-

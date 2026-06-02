@@ -48,4 +48,23 @@ api.interceptors.response.use(
   },
 )
 
+export async function uploadAvatar(file) {
+  const body = new FormData()
+  body.append('file', file)
+  const { data } = await api.post('/users/me/avatar', body)
+  return data
+}
+
+export async function fetchAvatar() {
+  const { data } = await api.get('/users/me/avatar/file', { responseType: 'blob' })
+  return data
+}
+
+export async function replaceDocument(documentId, file) {
+  const body = new FormData()
+  body.append('file', file)
+  const { data } = await api.post(`/kyc/documents/${documentId}/replace`, body)
+  return data
+}
+
 export default api

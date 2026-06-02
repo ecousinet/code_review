@@ -1,19 +1,45 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-import api from '../api'
+import api, { fetchAvatar, uploadAvatar } from '../api'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
 const score = ref(null)
+const avatarFile = ref(null)
+const avatarUrl = ref('')
+const avatarError = ref('')
+
+async function loadAvatar() {
+  if (avatarUrl.value) URL.revokeObjectURL(avatarUrl.value)
+  avatarUrl.value = ''
+  if (auth.user?.has_avatar) {
+    avatarUrl.value = URL.createObjectURL(await fetchAvatar())
+  }
+}
+
+async function submitAvatar() {
+  avatarError.value = ''
+  try {
+    auth.user = await uploadAvatar(avatarFile.value)
+    await loadAvatar()
+  } catch (requestError) {
+    avatarError.value = requestError.response?.data?.file?.join(' ') || 'Avatar upload failed.'
+  }
+}
 
 onMounted(async () => {
   await auth.loadMe()
+  await loadAvatar()
   try {
     score.value = (await api.get('/banking/score')).data
   } catch (error) {
     if (error.response?.status !== 404) throw error
   }
+})
+
+onBeforeUnmount(() => {
+  if (avatarUrl.value) URL.revokeObjectURL(avatarUrl.value)
 })
 </script>
 
@@ -21,6 +47,16 @@ onMounted(async () => {
   <section>
     <h1>Dashboard</h1>
     <div class="grid">
+      <article class="card">
+        <h2>Profile avatar</h2>
+        <img v-if="avatarUrl" class="avatar" :src="avatarUrl" alt="Profile avatar" />
+        <p v-else>No avatar uploaded.</p>
+        <form @submit.prevent="submitAvatar">
+          <label>Choose avatar <input type="file" accept="image/*" required @change="avatarFile = $event.target.files[0]" /></label>
+          <p v-if="avatarError" class="error">{{ avatarError }}</p>
+          <button>Upload avatar</button>
+        </form>
+      </article>
       <article class="card">
         <h2>KYC status</h2>
         <p>{{ auth.user?.kyc_application.status }}</p>
@@ -37,4 +73,3 @@ onMounted(async () => {
     </div>
   </section>
 </template>
-
