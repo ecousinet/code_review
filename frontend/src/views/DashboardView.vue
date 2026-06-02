@@ -2,13 +2,16 @@
 import { onMounted, ref } from 'vue'
 
 import api from '../api'
+import DocumentDetailsPanel from '../components/DocumentDetailsPanel.vue'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
+const documents = ref([])
 const score = ref(null)
 
 onMounted(async () => {
   await auth.loadMe()
+  documents.value = (await api.get('/kyc/documents')).data
   try {
     score.value = (await api.get('/banking/score')).data
   } catch (error) {
@@ -34,7 +37,7 @@ onMounted(async () => {
         <p>{{ score ? `${score.score_band} (${score.score}/100)` : 'No score yet' }}</p>
         <RouterLink to="/banking">Manage banking connection</RouterLink>
       </article>
+      <DocumentDetailsPanel :documents="documents" />
     </div>
   </section>
 </template>
-

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
@@ -38,20 +40,31 @@ class IdentityDocumentUploadSerializer(serializers.ModelSerializer):
         fields = ["doc_type", "file"]
 
     def validate_file(self, upload):
+        self._original_filename = Path(upload.name).name[:255]
         return validate_identity_document_file(upload)
+
+    def create(self, validated_data):
+        validated_data["original_filename"] = self._original_filename
+        return super().create(validated_data)
 
 
 class IdentityDocumentSerializer(serializers.ModelSerializer):
+    application_status = serializers.CharField(source="user.kyc_application.status", read_only=True)
+    rejection_reason = serializers.CharField(source="user.kyc_application.rejection_reason", read_only=True)
+
     class Meta:
         model = IdentityDocument
         fields = [
             "id",
             "doc_type",
+            "original_filename",
             "full_name",
             "date_of_birth",
             "document_number",
             "expiry_date",
             "ocr_status",
+            "application_status",
+            "rejection_reason",
             "uploaded_at",
         ]
         read_only_fields = fields
@@ -84,4 +97,3 @@ class ScoringResultSerializer(serializers.ModelSerializer):
         model = ScoringResult
         fields = ["monthly_income", "monthly_outflow", "score", "score_band", "computed_at"]
         read_only_fields = fields
-
