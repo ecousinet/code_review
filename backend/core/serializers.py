@@ -59,6 +59,15 @@ class IdentityDocumentUploadSerializer(serializers.ModelSerializer):
         return validate_identity_document_file(upload)
 
 
+class IdentityDocumentReplacementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = IdentityDocument
+        fields = ["file"]
+
+    def validate_file(self, upload):
+        return validate_identity_document_file(upload)
+
+
 class IdentityDocumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = IdentityDocument

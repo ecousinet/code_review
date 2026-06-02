@@ -21,6 +21,7 @@ from .serializers import (
     BankConnectSerializer,
     BankTransactionSerializer,
     IdentityDocumentSerializer,
+    IdentityDocumentReplacementSerializer,
     IdentityDocumentUploadSerializer,
     KycApplicationSerializer,
     MeSerializer,
@@ -36,6 +37,30 @@ logger = logging.getLogger(__name__)
 def current_application(user):
     application, _ = KycApplication.objects.get_or_create(user=user)
     return application
+
+
+def process_document_ocr(application, document):
+    try:
+        document.file.open("rb")
+        extracted = extract_document_data(document.file, document.doc_type)
+    except Exception:
+        logger.exception("Dummy OCR failed for document id=%s", document.id)
+        extracted = {"ocr_status": IdentityDocument.OcrStatus.FAILED}
+    finally:
+        document.file.close()
+
+    allowed_fields = {
+        "ocr_status",
+        "full_name",
+        "date_of_birth",
+        "document_number",
+        "expiry_date",
+    }
+    for field, value in extracted.items():
+        if field in allowed_fields:
+            setattr(document, field, value)
+    document.save(update_fields=sorted(allowed_fields))
+    verify_application(application, document)
 
 
 class RegisterView(generics.CreateAPIView):
@@ -103,27 +128,7 @@ class DocumentListCreateView(APIView):
         application.save(update_fields=["status", "rejection_reason", "updated_at"])
 
         document = serializer.save(user=request.user)
-        try:
-            document.file.open("rb")
-            extracted = extract_document_data(document.file, document.doc_type)
-        except Exception:
-            logger.exception("Dummy OCR failed for document id=%s", document.id)
-            extracted = {"ocr_status": IdentityDocument.OcrStatus.FAILED}
-        finally:
-            document.file.close()
-
-        allowed_fields = {
-            "ocr_status",
-            "full_name",
-            "date_of_birth",
-            "document_number",
-            "expiry_date",
-        }
-        for field, value in extracted.items():
-            if field in allowed_fields:
-                setattr(document, field, value)
-        document.save(update_fields=sorted(allowed_fields))
-        verify_application(application, document)
+        process_document_ocr(application, document)
 
         return Response(
             {
@@ -140,6 +145,41 @@ class DocumentDetailView(generics.RetrieveAPIView):
 
     def get_queryset(self):
         return owned_queryset(IdentityDocument.objects.all(), self.request.user)
+
+
+class DocumentReplaceView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        documents = owned_queryset(IdentityDocument.objects.all(), request.user)
+        document = get_object_or_404(documents, pk=pk)
+        application = current_application(request.user)
+        if application.status != KycApplication.Status.REJECTED:
+            raise serializers.ValidationError(
+                {"detail": "Only rejected documents can be replaced."}
+            )
+
+        serializer = IdentityDocumentReplacementSerializer(
+            document,
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+        previous_file = document.file
+        document = serializer.save(ocr_status=IdentityDocument.OcrStatus.PENDING)
+        previous_file.delete(save=False)
+
+        application.status = KycApplication.Status.DOCUMENT_UPLOADED
+        application.rejection_reason = ""
+        application.save(update_fields=["status", "rejection_reason", "updated_at"])
+        process_document_ocr(application, document)
+        return Response(
+            {
+                "document": IdentityDocumentSerializer(document).data,
+                "application": KycApplicationSerializer(application).data,
+            }
+        )
 
 
 class DocumentFileView(APIView):
