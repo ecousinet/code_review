@@ -2,6 +2,7 @@ import shutil
 import tempfile
 from datetime import date
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -101,6 +102,36 @@ class ApiFlowTests(TestCase):
         document = IdentityDocument.objects.get(user=self.user)
         self.assertEqual(document.ocr_status, IdentityDocument.OcrStatus.DONE)
         self.assertNotIn("passport", document.file.name)
+
+    @patch("core.verification._run_ocr_with_timeout")
+    def test_document_upload_rejects_expired_ocr_result(self, run_ocr):
+        run_ocr.return_value = {
+            "ocr_status": IdentityDocument.OcrStatus.DONE,
+            "full_name": "Expired Customer",
+            "date_of_birth": date(1980, 1, 1),
+            "document_number": "EXPIRED-01",
+            "expiry_date": date(2020, 1, 1),
+        }
+
+        response = self.upload_document()
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["application"]["status"], KycApplication.Status.REJECTED)
+
+    @patch("core.verification._run_ocr_with_timeout")
+    def test_document_upload_rejects_incomplete_ocr_result(self, run_ocr):
+        run_ocr.return_value = {
+            "ocr_status": IdentityDocument.OcrStatus.DONE,
+            "full_name": "",
+            "date_of_birth": date(1980, 1, 1),
+            "document_number": "",
+            "expiry_date": date(2099, 1, 1),
+        }
+
+        response = self.upload_document()
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["application"]["status"], KycApplication.Status.REJECTED)
 
     def test_document_reads_and_files_are_isolated_by_owner(self):
         upload_response = self.upload_document()
