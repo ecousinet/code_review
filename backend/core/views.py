@@ -8,6 +8,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from services.custom_open_banking import ProviderError, fetch_custom_transactions
 from services.ocr import extract_document_data
 from services.open_banking import fetch_transactions
 
@@ -33,6 +34,25 @@ logger = logging.getLogger(__name__)
 def current_application(user):
     application, _ = KycApplication.objects.get_or_create(user=user)
     return application
+
+
+def import_banking_transactions(user, provider, credentials, provider_base_url=""):
+    if provider_base_url:
+        imported = fetch_custom_transactions(provider_base_url)
+    else:
+        imported = fetch_transactions(provider, credentials)
+
+    connection = BankConnection.objects.create(
+        user=user,
+        provider=provider,
+        provider_base_url=provider_base_url,
+    )
+    transactions = [
+        BankTransaction(connection=connection, **transaction_data)
+        for transaction_data in imported
+    ]
+    BankTransaction.objects.bulk_create(transactions)
+    return transactions
 
 
 class RegisterView(generics.CreateAPIView):
@@ -130,17 +150,17 @@ class BankConnectView(APIView):
         serializer.is_valid(raise_exception=True)
         provider = serializer.validated_data["provider"]
         credentials = serializer.validated_data["credentials"]
+        provider_base_url = serializer.validated_data.get("provider_base_url", "")
         try:
-            imported = fetch_transactions(provider, credentials)
-        except ValueError as exc:
+            transactions = import_banking_transactions(
+                request.user,
+                provider,
+                credentials,
+                provider_base_url,
+            )
+        except (ProviderError, ValueError) as exc:
             raise serializers.ValidationError({"detail": str(exc)}) from exc
 
-        connection = BankConnection.objects.create(user=request.user, provider=provider)
-        transactions = [
-            BankTransaction(connection=connection, **transaction_data)
-            for transaction_data in imported
-        ]
-        BankTransaction.objects.bulk_create(transactions)
         score = ScoringResult.objects.create(user=request.user, **compute_score(transactions))
         return Response(ScoringResultSerializer(score).data, status=status.HTTP_201_CREATED)
 
@@ -158,4 +178,3 @@ class ScoringResultView(APIView):
         scores = owned_queryset(ScoringResult.objects.all(), request.user)
         score = get_object_or_404(scores.order_by("-computed_at", "-id"))
         return Response(ScoringResultSerializer(score).data)
-

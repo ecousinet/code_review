@@ -82,6 +82,7 @@ class IdentityDocument(models.Model):
 class BankConnection(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="bank_connections")
     provider = models.CharField(max_length=100)
+    provider_base_url = models.URLField(blank=True)
     connected_at = models.DateTimeField(auto_now_add=True)
 
 
@@ -105,4 +106,3 @@ class ScoringResult(models.Model):
     score = models.IntegerField(validators=[MinValueValidator(0), MaxValueValidator(100)])
     score_band = models.CharField(max_length=16, choices=Band.choices)
     computed_at = models.DateTimeField(auto_now_add=True)
-
