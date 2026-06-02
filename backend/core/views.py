@@ -91,6 +91,7 @@ class DocumentListCreateView(APIView):
                 setattr(document, field, value)
         document.save(update_fields=sorted(allowed_fields))
         verify_application(application, document)
+        document.user.kyc_application = application
 
         return Response(
             {

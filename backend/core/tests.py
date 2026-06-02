@@ -100,7 +100,10 @@ class ApiFlowTests(TestCase):
         self.assertEqual(response.data["application"]["status"], KycApplication.Status.VERIFIED)
         document = IdentityDocument.objects.get(user=self.user)
         self.assertEqual(document.ocr_status, IdentityDocument.OcrStatus.DONE)
+        self.assertEqual(document.original_filename, "passport.pdf")
         self.assertNotIn("passport", document.file.name)
+        self.assertEqual(response.data["document"]["original_filename"], "passport.pdf")
+        self.assertEqual(response.data["document"]["application_status"], KycApplication.Status.VERIFIED)
 
     def test_document_reads_and_files_are_isolated_by_owner(self):
         upload_response = self.upload_document()
