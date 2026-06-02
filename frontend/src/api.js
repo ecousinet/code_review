@@ -48,4 +48,17 @@ api.interceptors.response.use(
   },
 )
 
+export async function fetchProfile() {
+  const { data } = await api.get('/users/me')
+  return data
+}
+
+export async function updateProfile({ fullName, phone }) {
+  const { data } = await api.patch('/users/me', {
+    full_name: fullName,
+    phone,
+  })
+  return data
+}
+
 export default api

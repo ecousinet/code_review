@@ -1,3 +1,5 @@
+import re
+
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
@@ -28,8 +30,23 @@ class MeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "email", "kyc_application"]
+        fields = ["id", "email", "full_name", "phone", "is_staff", "is_superuser", "kyc_application"]
         read_only_fields = fields
+
+
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = "__all__"
+
+    def validate_full_name(self, full_name):
+        return " ".join(full_name.split())
+
+    def validate_phone(self, phone):
+        phone = phone.strip()
+        if phone and not re.fullmatch(r"\+?[0-9 ()-]{7,24}", phone):
+            raise serializers.ValidationError("Enter a valid phone number.")
+        return phone
 
 
 class IdentityDocumentUploadSerializer(serializers.ModelSerializer):
@@ -84,4 +101,3 @@ class ScoringResultSerializer(serializers.ModelSerializer):
         model = ScoringResult
         fields = ["monthly_income", "monthly_outflow", "score", "score_band", "computed_at"]
         read_only_fields = fields
-

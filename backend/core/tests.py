@@ -94,6 +94,40 @@ class ApiFlowTests(TestCase):
         response = self.client.get(reverse("me"))
         self.assertEqual(response.status_code, 401)
 
+    def test_profile_update_normalizes_name_and_validates_phone(self):
+        self.authenticate()
+
+        response = self.client.patch(
+            reverse("profile-update"),
+            {
+                "full_name": "  Alex   Example  ",
+                "phone": " +33 6 12 34 56 78 ",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["full_name"], "Alex Example")
+        self.assertEqual(response.data["phone"], "+33 6 12 34 56 78")
+        self.assertFalse(response.data["is_staff"])
+        self.assertFalse(response.data["is_superuser"])
+
+        response = self.client.get(reverse("profile-update"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["full_name"], "Alex Example")
+        self.assertEqual(response.data["kyc_application"]["status"], KycApplication.Status.PENDING)
+
+    def test_profile_update_rejects_invalid_phone(self):
+        self.authenticate()
+
+        response = self.client.patch(
+            reverse("profile-update"),
+            {"phone": "not-a-phone-number"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
     def test_document_upload_runs_ocr_verification_and_uses_random_filename(self):
         response = self.upload_document()
         self.assertEqual(response.status_code, 201)
