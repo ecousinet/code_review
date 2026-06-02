@@ -2,7 +2,7 @@ from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
 from .file_validation import validate_identity_document_file
-from .models import BankTransaction, IdentityDocument, KycApplication, ScoringResult, User
+from .models import AuditEvent, BankTransaction, IdentityDocument, KycApplication, ScoringResult, User
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -57,6 +57,13 @@ class IdentityDocumentSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class AuditEventSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AuditEvent
+        fields = ["id", "actor_id", "action", "ip_address", "user_agent", "details", "created_at"]
+        read_only_fields = fields
+
+
 class BankConnectSerializer(serializers.Serializer):
     provider = serializers.CharField(max_length=100)
     credentials = serializers.JSONField(write_only=True)
@@ -84,4 +91,3 @@ class ScoringResultSerializer(serializers.ModelSerializer):
         model = ScoringResult
         fields = ["monthly_income", "monthly_outflow", "score", "score_band", "computed_at"]
         read_only_fields = fields
-

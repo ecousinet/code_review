@@ -9,6 +9,7 @@ Small offline KYC web application used as a clean base repository for secure cod
 - `backend/core/permissions.py`: centralized ownership filtering and reusable object permission.
 - `backend/core/verification.py`: single KYC verification policy.
 - `backend/core/scoring.py`: single server-side banking scoring policy.
+- `backend/services/audit.py`: centralized structured compliance audit trail.
 - `backend/services/`: deterministic in-process mocks. No network calls are made.
 - `frontend/`: Vue 3, Vite, Vue Router, Pinia, and axios.
 
@@ -73,7 +74,7 @@ All endpoints require `Authorization: Bearer <access-token>` except registration
 | `GET` | `/api/kyc/documents/{id}` | Retrieve owned document metadata |
 | `GET` | `/api/kyc/documents/{id}/file` | Download an owned document |
 | `GET` | `/api/kyc/application` | Current KYC decision |
+| `GET` | `/api/audit/events` | List recent audit events (staff only) |
 | `POST` | `/api/banking/connect` | Import mock transactions and score |
 | `GET` | `/api/banking/transactions` | List owned imported transactions |
 | `GET` | `/api/banking/score` | Retrieve latest owned score |
-

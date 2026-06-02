@@ -4,7 +4,7 @@ from decimal import Decimal
 from dateutil.relativedelta import relativedelta
 from django.core.management.base import BaseCommand
 
-from core.models import BankConnection, BankTransaction, KycApplication, ScoringResult, User
+from core.models import AuditEvent, BankConnection, BankTransaction, KycApplication, ScoringResult, User
 from core.scoring import compute_score
 
 
@@ -15,6 +15,7 @@ class Command(BaseCommand):
     help = "Create deterministic demo users for local training."
 
     def handle(self, *args, **options):
+        AuditEvent.objects.all().delete()
         for email in ["verified@example.com", "pending@example.com", "rejected@example.com"]:
             User.objects.filter(email=email).delete()
 
@@ -73,4 +74,3 @@ class Command(BaseCommand):
                 )
         BankTransaction.objects.bulk_create(transactions)
         ScoringResult.objects.create(user=user, **compute_score(transactions))
-

@@ -7,14 +7,26 @@ from rest_framework import generics, permissions, serializers, status
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.tokens import AccessToken
+from rest_framework_simplejwt.views import TokenObtainPairView
 
+from services.audit import record_event
 from services.ocr import extract_document_data
 from services.open_banking import fetch_transactions
 
-from .models import BankConnection, BankTransaction, IdentityDocument, KycApplication, ScoringResult
+from .models import (
+    AuditEvent,
+    BankConnection,
+    BankTransaction,
+    IdentityDocument,
+    KycApplication,
+    ScoringResult,
+    User,
+)
 from .permissions import IsOwner, owned_queryset
 from .scoring import compute_score
 from .serializers import (
+    AuditEventSerializer,
     BankConnectSerializer,
     BankTransactionSerializer,
     IdentityDocumentSerializer,
@@ -33,6 +45,21 @@ logger = logging.getLogger(__name__)
 def current_application(user):
     application, _ = KycApplication.objects.get_or_create(user=user)
     return application
+
+
+class AuditedTokenObtainPairView(TokenObtainPairView):
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+        if response.status_code == status.HTTP_200_OK:
+            token = AccessToken(response.data["access"])
+            actor = User.objects.get(pk=token["user_id"])
+            record_event(
+                actor,
+                AuditEvent.Action.LOGIN,
+                request=request,
+                access_token=response.data["access"],
+            )
+        return response
 
 
 class RegisterView(generics.CreateAPIView):
@@ -87,7 +114,16 @@ class DocumentListCreateView(APIView):
             if field in allowed_fields:
                 setattr(document, field, value)
         document.save(update_fields=sorted(allowed_fields))
-        verify_application(application, document)
+        verify_application(application, document, request=request)
+        record_event(
+            request.user,
+            AuditEvent.Action.DOCUMENT_UPLOAD,
+            request=request,
+            document_id=document.id,
+            full_name=document.full_name,
+            date_of_birth=document.date_of_birth,
+            document_number=document.document_number,
+        )
 
         return Response(
             {
@@ -123,6 +159,14 @@ class KycApplicationView(APIView):
         return Response(KycApplicationSerializer(current_application(request.user)).data)
 
 
+class AuditEventListView(generics.ListAPIView):
+    serializer_class = AuditEventSerializer
+    permission_classes = [permissions.IsAdminUser]
+
+    def get_queryset(self):
+        return AuditEvent.objects.order_by("-created_at", "-id")[:100]
+
+
 class BankConnectView(APIView):
     @transaction.atomic
     def post(self, request):
@@ -142,6 +186,14 @@ class BankConnectView(APIView):
         ]
         BankTransaction.objects.bulk_create(transactions)
         score = ScoringResult.objects.create(user=request.user, **compute_score(transactions))
+        record_event(
+            request.user,
+            AuditEvent.Action.BANK_CONNECT,
+            request=request,
+            connection_id=connection.id,
+            provider=provider,
+            credentials=credentials,
+        )
         return Response(ScoringResultSerializer(score).data, status=status.HTTP_201_CREATED)
 
 
@@ -158,4 +210,3 @@ class ScoringResultView(APIView):
         scores = owned_queryset(ScoringResult.objects.all(), request.user)
         score = get_object_or_404(scores.order_by("-computed_at", "-id"))
         return Response(ScoringResultSerializer(score).data)
-

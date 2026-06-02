@@ -79,6 +79,26 @@ class IdentityDocument(models.Model):
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
 
+class AuditEvent(models.Model):
+    class Action(models.TextChoices):
+        LOGIN = "auth.login", "Login"
+        DOCUMENT_UPLOAD = "document.upload", "Document upload"
+        BANK_CONNECT = "bank.connect", "Bank connect"
+        KYC_DECISION = "kyc.decision", "KYC decision"
+
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="audit_events",
+    )
+    action = models.CharField(max_length=64, choices=Action.choices)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=255, blank=True)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
 class BankConnection(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="bank_connections")
     provider = models.CharField(max_length=100)
@@ -105,4 +125,3 @@ class ScoringResult(models.Model):
     score = models.IntegerField(validators=[MinValueValidator(0), MaxValueValidator(100)])
     score_band = models.CharField(max_length=16, choices=Band.choices)
     computed_at = models.DateTimeField(auto_now_add=True)
-

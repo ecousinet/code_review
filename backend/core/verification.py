@@ -1,9 +1,11 @@
 from django.utils import timezone
 
-from .models import IdentityDocument, KycApplication
+from services.audit import record_event
+
+from .models import AuditEvent, IdentityDocument, KycApplication
 
 
-def verify_application(application, document):
+def verify_application(application, document, request=None):
     """Apply the single deterministic document-verification policy."""
     required_values = [
         document.full_name,
@@ -21,5 +23,11 @@ def verify_application(application, document):
         application.status = KycApplication.Status.VERIFIED
         application.rejection_reason = ""
     application.save(update_fields=["status", "rejection_reason", "updated_at"])
+    record_event(
+        application.user,
+        AuditEvent.Action.KYC_DECISION,
+        request=request,
+        document_id=document.id,
+        status=application.status,
+    )
     return application
-
