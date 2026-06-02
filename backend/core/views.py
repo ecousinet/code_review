@@ -166,9 +166,10 @@ class DocumentReplaceView(APIView):
             data=request.data,
         )
         serializer.is_valid(raise_exception=True)
-        previous_file = document.file
+        previous_storage = document.file.storage
+        previous_name = document.file.name
         document = serializer.save(ocr_status=IdentityDocument.OcrStatus.PENDING)
-        previous_file.delete(save=False)
+        previous_storage.delete(previous_name)
 
         application.status = KycApplication.Status.DOCUMENT_UPLOADED
         application.rejection_reason = ""
