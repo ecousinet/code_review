@@ -8,5 +8,5 @@ backend/media/
 backend/staticfiles/
 frontend/node_modules/
 frontend/dist/
+trainer-notes/
 .DS_Store
-

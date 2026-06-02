@@ -26,6 +26,7 @@ from .models import (
 from .permissions import IsOwner, owned_queryset
 from .scoring import compute_score
 from .serializers import (
+    AuditEventSerializer,
     BankConnectSerializer,
     BankTransactionSerializer,
     IdentityDocumentSerializer,
@@ -156,6 +157,14 @@ class DocumentFileView(APIView):
 class KycApplicationView(APIView):
     def get(self, request):
         return Response(KycApplicationSerializer(current_application(request.user)).data)
+
+
+class AuditEventListView(generics.ListAPIView):
+    serializer_class = AuditEventSerializer
+    permission_classes = [permissions.IsAdminUser]
+
+    def get_queryset(self):
+        return AuditEvent.objects.order_by("-created_at", "-id")[:100]
 
 
 class BankConnectView(APIView):

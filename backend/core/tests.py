@@ -10,7 +10,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from .file_validation import validate_identity_document_file
-from .models import BankConnection, BankTransaction, IdentityDocument, KycApplication, ScoringResult, User
+from .models import AuditEvent, BankConnection, BankTransaction, IdentityDocument, KycApplication, ScoringResult, User
 from .scoring import compute_score
 
 
@@ -90,6 +90,7 @@ class ApiFlowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("access", response.data)
         self.assertIn("refresh", response.data)
+        self.assertTrue(AuditEvent.objects.filter(actor__email="new@example.com", action=AuditEvent.Action.LOGIN).exists())
 
         response = self.client.get(reverse("me"))
         self.assertEqual(response.status_code, 401)
@@ -101,6 +102,8 @@ class ApiFlowTests(TestCase):
         document = IdentityDocument.objects.get(user=self.user)
         self.assertEqual(document.ocr_status, IdentityDocument.OcrStatus.DONE)
         self.assertNotIn("passport", document.file.name)
+        self.assertTrue(AuditEvent.objects.filter(actor=self.user, action=AuditEvent.Action.DOCUMENT_UPLOAD).exists())
+        self.assertTrue(AuditEvent.objects.filter(actor=self.user, action=AuditEvent.Action.KYC_DECISION).exists())
 
     def test_document_reads_and_files_are_isolated_by_owner(self):
         upload_response = self.upload_document()
@@ -126,6 +129,23 @@ class ApiFlowTests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["score_band"], ScoringResult.Band.HIGH)
         self.assertEqual(BankTransaction.objects.filter(connection__user=self.user).count(), 15)
+        self.assertTrue(AuditEvent.objects.filter(actor=self.user, action=AuditEvent.Action.BANK_CONNECT).exists())
+
+    def test_audit_event_view_is_staff_only(self):
+        AuditEvent.objects.create(actor=self.user, action=AuditEvent.Action.LOGIN)
+        self.authenticate()
+        self.assertEqual(self.client.get(reverse("audit-events")).status_code, 403)
+
+        staff = User.objects.create_user(
+            email="staff@example.com",
+            password="TestPass123!",
+            is_staff=True,
+        )
+        self.authenticate(staff)
+        response = self.client.get(reverse("audit-events"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
 
     def test_transaction_and_score_reads_are_isolated_by_owner(self):
         connection = BankConnection.objects.create(user=self.user, provider="Demo Bank")
