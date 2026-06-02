@@ -32,6 +32,8 @@ class UserManager(BaseUserManager):
 class User(AbstractUser):
     username = None
     email = models.EmailField(unique=True)
+    avatar = models.FileField(upload_to="avatars/", blank=True)
+    avatar_content_type = models.CharField(max_length=100, blank=True)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -105,4 +107,3 @@ class ScoringResult(models.Model):
     score = models.IntegerField(validators=[MinValueValidator(0), MaxValueValidator(100)])
     score_band = models.CharField(max_length=16, choices=Band.choices)
     computed_at = models.DateTimeField(auto_now_add=True)
-

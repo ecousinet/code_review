@@ -1,4 +1,5 @@
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from rest_framework import serializers
 
 from .file_validation import validate_identity_document_file
@@ -25,11 +26,28 @@ class KycApplicationSerializer(serializers.ModelSerializer):
 
 class MeSerializer(serializers.ModelSerializer):
     kyc_application = KycApplicationSerializer(read_only=True)
+    has_avatar = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "email", "kyc_application"]
+        fields = ["id", "email", "has_avatar", "kyc_application"]
         read_only_fields = fields
+
+    def get_has_avatar(self, user):
+        return bool(user.avatar)
+
+
+class AvatarUploadSerializer(serializers.Serializer):
+    file = serializers.FileField()
+
+    def validate_file(self, upload):
+        if upload.size <= 0:
+            raise ValidationError("The uploaded avatar is empty.")
+        if upload.size > 2 * 1024 * 1024:
+            raise ValidationError("The uploaded avatar exceeds the 2 MB limit.")
+        if not getattr(upload, "content_type", "").startswith("image/"):
+            raise ValidationError("Only image files are accepted.")
+        return upload
 
 
 class IdentityDocumentUploadSerializer(serializers.ModelSerializer):
@@ -84,4 +102,3 @@ class ScoringResultSerializer(serializers.ModelSerializer):
         model = ScoringResult
         fields = ["monthly_income", "monthly_outflow", "score", "score_band", "computed_at"]
         read_only_fields = fields
-

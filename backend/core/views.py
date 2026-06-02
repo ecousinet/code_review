@@ -1,7 +1,9 @@
 import logging
+from pathlib import Path
+from uuid import uuid4
 
 from django.db import transaction
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, serializers, status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -15,6 +17,7 @@ from .models import BankConnection, BankTransaction, IdentityDocument, KycApplic
 from .permissions import IsOwner, owned_queryset
 from .scoring import compute_score
 from .serializers import (
+    AvatarUploadSerializer,
     BankConnectSerializer,
     BankTransactionSerializer,
     IdentityDocumentSerializer,
@@ -48,6 +51,39 @@ class MeView(APIView):
     def get(self, request):
         current_application(request.user)
         return Response(MeSerializer(request.user).data)
+
+
+class AvatarUploadView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        serializer = AvatarUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        upload = serializer.validated_data["file"]
+        suffix = Path(upload.name).suffix.lower()
+        upload.name = f"{uuid4().hex}{suffix}"
+
+        user = request.user
+        if user.avatar:
+            user.avatar.delete(save=False)
+        user.avatar = upload
+        user.avatar_content_type = upload.content_type
+        user.save(update_fields=["avatar", "avatar_content_type"])
+        return Response(MeSerializer(user).data)
+
+
+class AvatarFileView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if not request.user.avatar:
+            raise Http404
+        request.user.avatar.open("rb")
+        return FileResponse(
+            request.user.avatar,
+            content_type=request.user.avatar_content_type,
+        )
 
 
 class DocumentListCreateView(APIView):
@@ -158,4 +194,3 @@ class ScoringResultView(APIView):
         scores = owned_queryset(ScoringResult.objects.all(), request.user)
         score = get_object_or_404(scores.order_by("-computed_at", "-id"))
         return Response(ScoringResultSerializer(score).data)
-
